@@ -1,3 +1,4 @@
+import hashlib
 import os
 from typing import Optional
 
@@ -45,6 +46,20 @@ class ReadAllText:
         with open(file, mode="r", encoding=encoding) as f:
             return (f.read(), file_name)
 
+    @classmethod
+    def IS_CHANGED(cls, file_name, encoding=None):
+        # Upstream has no IS_CHANGED, so ComfyUI keys this node's cache on the
+        # file_name widget only and never re-reads when the file *content*
+        # changes (e.g. editing a tfvars character JSON's seed/tags) — the whole
+        # downstream chain stays cached and edits are silently ignored. Hash the
+        # content so any change busts the cache. (gigi434 fork, Perorintin #61.)
+        file = os.path.join(folder_util.get_text_input_directory(), file_name)
+        try:
+            with open(file, "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            return float("nan")  # missing/unreadable -> always "changed"
+
 
 class ReadAllLines:
     @classmethod
@@ -71,6 +86,16 @@ class ReadAllLines:
         file = os.path.join(folder_util.get_text_input_directory(), file_name)
         with open(file, mode="r", encoding=encoding) as f:
             return (f.readlines(), file_name)
+
+    @classmethod
+    def IS_CHANGED(cls, file_name, encoding=None):
+        # See ReadAllText.IS_CHANGED — same cache bug, same content-hash fix.
+        file = os.path.join(folder_util.get_text_input_directory(), file_name)
+        try:
+            with open(file, "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            return float("nan")
 
 
 class WriteText:
